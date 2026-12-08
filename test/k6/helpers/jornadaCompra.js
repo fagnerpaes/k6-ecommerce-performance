@@ -57,6 +57,9 @@ function jornadaCompra(totalPaginas) {
 
   let resOrder = criarPedido(token)
   check(resOrder, { '/post orders - O status deve ser 201': (r) => r.status === 201 })
+  if (__ENV.DEBUG === 'true' && resOrder.status !== 201) {
+    console.log(`/post orders - status ${resOrder.status} - ${resOrder.body}`)
+  }
   sleep(0.5)
   postOrdersDuration.add(resOrder.timings.duration)
   postOrdersReqs.add(1)

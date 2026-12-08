@@ -65,30 +65,50 @@ Durante a execução, o dashboard pode ser acompanhado ao vivo em `http://localh
 > $env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="test/k6/reports/modeloFechado.html"; k6 run test/k6/tests/modeloFechado.js
 > ```
 
+### 4. Modo de investigação (debug)
+
+Para exibir no terminal o status e a mensagem de erro de cada pedido que falhar (`POST /orders`):
+
+```bash
+k6 run -e DEBUG=true test/k6/tests/modeloFechado.js
+```
+
+Sem a variável `DEBUG`, nenhum log é exibido.
+
+
 ## Estrutura do projeto
 
 ```
 test/k6/
-├── tests/                  # Scripts executados com "k6 run"
-│   ├── modeloFechado.js    # Carga por quantidade de usuários (ramp-up/ramp-down)
-│   └── modeloAberto.js     # Carga por taxa de iterações por segundo
+├── tests/                         # Scripts executados com "k6 run"
+│   ├── modeloFechado.js           # Carga média por quantidade de usuários (ramp-up/ramp-down)
+│   ├── modeloAberto.js            # Carga média por taxa de iterações por segundo
+│   └── breakpointEndpoints.js     # Teste de ponto crítico: carga em degraus por endpoint
 ├── helpers/
-│   ├── jornadaCompra.js    # Jornada do cliente: checks, think time e métricas
-│   └── requests/           # Uma função por endpoint da API
+│   ├── jornadaCompra.js           # Jornada do cliente: checks, think time e métricas
+│   └── requests/                  # Uma função por endpoint da API
 │       ├── registrarUsuario.js
 │       ├── realizarLogin.js
 │       ├── consultarUsuarioLogado.js
 │       ├── listarProdutos.js
 │       ├── adicionarItemCarrinho.js
-│       └── criarPedido.js
+│       ├── criarPedido.js
+│       ├── buscarProdutos.js
+│       ├── listarPedidos.js
+│       └── listarCategorias.js
 ├── config/
-│   └── thresholds.js       # Critérios de aprovação (SLOs), usados pelos dois testes
+│   └── thresholds.js              # Critérios de aprovação (SLOs) dos testes de carga média
 ├── fixtures/
-│   └── massaDeDados.json   # Massa de dados (nomes de clientes)
-└── reports/                # Relatórios HTML do Web Dashboard
+│   └── massaDeDados.json          # Massa de dados (nomes de clientes)
+└── reports/                       # Resultados das execuções
+    ├── modeloFechado.html         # Web Dashboard — modelo fechado
+    ├── modeloAberto.html          # Web Dashboard — modelo aberto
+    ├── breakpointEndpoints.html   # Web Dashboard — breakpoint
+    ├── RELATORIO-PERFORMANCE.md   # Análise dos endpoints fora do SLO
+    └── evidence/                  # Prints usados no relatório
 ```
 
-A ideia da organização é separar **o que o usuário faz** (a jornada, em `helpers/`) de **quanta carga é aplicada** (em `tests/`). Os dois testes executam exatamente a mesma jornada; só muda o modelo de carga.
+A organização separa **código** (`tests/`, `helpers/`, `config/`, `fixtures/`) de **resultados** (`reports/`). Nos testes de carga média, a jornada do usuário fica em `helpers/` e cada arquivo em `tests/` define apenas o modelo de carga, de modo que os dois testes executam exatamente a mesma jornada. O teste de breakpoint reaproveita as mesmas funções de `helpers/requests/` para pressionar endpoints específicos.
 
 
 ## Conceitos aplicados
@@ -187,6 +207,15 @@ const baseUrl = __ENV.BASE_URL || 'http://localhost:3000'
 ```
 
 O endereço da API não fica fixo no código. O `__ENV.BASE_URL` lê uma variável de ambiente passada na execução (`-e BASE_URL=...`). Se nada for informado, usa `http://localhost:3000`. Assim, o mesmo teste pode rodar contra outro ambiente sem alterar o código.
+
+Também uso a variável `DEBUG` para ligar, sem alterar o código, um log que mostra o status e a resposta de cada pedido com falha:
+
+```javascript
+if (__ENV.DEBUG === 'true' && resOrder.status !== 201) {
+  console.log(`/post orders - status ${resOrder.status} - ${resOrder.body}`)
+}
+```
+
 
 ### 8. Massa de dados em arquivo externo com SharedArray (Data Driven Test)
 
@@ -296,12 +325,15 @@ Os relatórios HTML das execuções estão em `test/k6/reports/`. Abaixo, um res
 | Métrica | Modelo fechado | Modelo aberto | SLO |
 |---|---|---|---|
 | Iterações (jornadas completas) | 100 | 61 | — |
-| Requisições por segundo (média) | ~14,5 | ~11,04 | — |
+| Requisições por segundo (média) | ~14,5 | ~11 | — |
 | Tempo médio geral (`http_req_duration`) | 27 ms | 26 ms | até 400 ms |
 | Tempo médio `GET /products` | 61 ms | 58 ms | até 400 ms |
 | Tempo médio `POST /orders` | 61 ms | 59 ms | até 400 ms |
 | Erros `POST /orders` | **78%** | **82%** | até 1% |
 | Checks aprovados | 87,0% | 86,3% | — |
+
+A análise completa dos endpoints fora do SLO, com evidências, está em [test/k6/reports/RELATORIO-PERFORMANCE.md](test/k6/reports/RELATORIO-PERFORMANCE.md).
+
 
 ### Observações
 
@@ -322,9 +354,12 @@ A API foi disponibilizada pelo professor e está documentada em [API.md](API.md)
 |---|---|---|
 | POST | `/auth/register` | Cadastro de cliente com dados únicos |
 | POST | `/auth/login` | Login e obtenção do token |
-| GET | `/auth/me` | Validação do usuário autenticado |
-| GET | `/products` | Listagem de produtos (também usada no `setup`) |
 | POST | `/cart/items` | Inclusão de produto no carrinho |
 | POST | `/orders` | Finalização da compra |
+| GET | `/auth/me` | Validação do usuário autenticado |
+| GET | `/products` | Listagem de produtos (também usada no `setup`) |
+| GET | `/search/products` | Busca de produtos (teste de breakpoint) |
+| GET | `/orders` | Listagem de pedidos (teste de breakpoint) |
+| GET | `/categories` | Endpoint de controle (teste de breakpoint) |
 
 > A pasta `tests/` (no plural) contém os testes funcionais da API, escritos em Jest pelo professor (`npm test`). Os testes de performance deste trabalho estão em `test/k6/`.
