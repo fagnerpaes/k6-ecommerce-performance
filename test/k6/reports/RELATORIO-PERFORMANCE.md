@@ -1,4 +1,6 @@
-# Relatório de Testes de Performance — E-commerce Performance Lab API
+# Relatório de Testes de Performance - E-commerce Performance Lab API
+> **Entregável bônus - Desafio de Testes de Performance com K6 (PGATS).**
+> Este documento apresenta os endpoints da API de eCommerce que ultrapassaram o SLO (latência média > 400 ms e/ou taxa de erros > 1%), com a request realizada, as métricas obtidas e as evidências de cada um (seção 4).
 
 **Responsável:** Fagner Paes
 **Data das execuções:** 07 e 08/12/2026
@@ -21,7 +23,7 @@ O fluxo de compra é o mais afetado: com apenas 10 usuários simultâneos, cerca
 |---|---|
 | API | E-commerce Performance Lab API (Node.js, dados em memória) |
 | Execução | Local: API e k6 na mesma máquina |
-| Máquina | Windows 11 Home — Intel Core i7 256v e 16GB de memória RAM |
+| Máquina | Windows 11 Home - Intel Core i7 256v e 16GB de memória RAM |
 | Endereço | `http://localhost:3000` |
 | Ferramenta | k6 v2.4.0 |
 
@@ -64,7 +66,7 @@ Todos os achados abaixo ultrapassam o SLO definido para a API: **latência médi
 
 ---
 
-### Achado 1 — `POST /orders`: erros 503 sob carga
+### Achado 1 - `POST /orders`: erros 503 sob carga
 
 **Request realizada** (`test/k6/helpers/requests/criarPedido.js`):
 
@@ -100,7 +102,7 @@ A request finaliza a compra de um usuário autenticado, com um produto válido p
 ![Log das respostas com erro](evidence/07-fechado-log-503.png)
 *Resposta da API nos pedidos com falha: `503 – {"error":"Falha temporária ao processar a solicitação"}`*
 
-**Análise — por que é um erro da aplicação, e não do teste:**
+**Análise - por que é um erro da aplicação, e não do teste:**
 1. O status retornado é **503 (Service Unavailable)**, um erro da família 5xx, que indica falha do servidor.
 2. A mensagem da própria API fala em **"falha temporária"**, e não aponta problema nos dados enviados. Erros causados pelo teste teriam outras respostas: `400 – Carrinho vazio`, `401 – não autenticado` ou `409 – Estoque insuficiente`.
 3. **A mesma request funciona com carga baixa:** com 2 usuários virtuais (~4 req/s), 100% dos pedidos foram criados com sucesso.
@@ -115,7 +117,7 @@ k6 run -e DEBUG=true test/k6/tests/modeloFechado.js
 
 ---
 
-### Achado 2 — `GET /orders`: erros sob carga
+### Achado 2 - `GET /orders`: erros sob carga
 
 **Request realizada** (`test/k6/helpers/requests/listarPedidos.js`):
 
@@ -145,7 +147,7 @@ Lista os pedidos do usuário autenticado (token do usuário admin, obtido no `se
 
 ---
 
-### Achado 3 — `GET /products`: lentidão sob carga
+### Achado 3 - `GET /products`: lentidão sob carga
 
 **Request realizada** (`test/k6/helpers/requests/listarProdutos.js`):
 
@@ -158,14 +160,14 @@ http.get(`${baseUrl}/products?page=${pagina}&limit=${limite}`)
 | Métrica | Valor | SLO |
 |---|---|---|
 | `get_products_duration` (média) | **1,01 s** | até 400 ms |
-| `get_products_duration` (mediana) | 801 ms | — |
+| `get_products_duration` (mediana) | 801 ms | - |
 | `get_products_failed` | 0% | até 1% |
 
 **Análise:** o endpoint **não falha, mas fica lento**. Com carga baixa ele responde em ~60 ms (já sendo o mais lento da jornada de compra nos testes de carga média). Conforme a carga sobe, o tempo de resposta cresce de forma **gradual**: passa por ~200 ms e ~800 ms até chegar a ~2,5 s no último degrau. Como as respostas continuam com status 200, os checks passam; a lentidão só é detectada pela métrica `get_products_duration` e pelo threshold de latência.
 
 ---
 
-### Achado 4 — `GET /search/products`: lentidão sob carga
+### Achado 4 - `GET /search/products`: lentidão sob carga
 
 **Request realizada** (`test/k6/helpers/requests/buscarProdutos.js`):
 
@@ -180,14 +182,14 @@ O termo de busca é sorteado entre `notebook`, `smartphone`, `monitor`, `headpho
 | Métrica | Valor | SLO |
 |---|---|---|
 | `get_search_products_duration` (média) | **1,3 s** | até 400 ms |
-| `get_search_products_duration` (mediana) | 2 s | — |
+| `get_search_products_duration` (mediana) | 2 s | - |
 | `get_search_products_failed` | 0% | até 1% |
 
 **Análise:** diferente do `GET /products`, a degradação da busca é **abrupta**: o endpoint responde rápido (~50 ms) com carga baixa e, a partir de um certo nível de carga, **salta** para ~2 s. A mediana de 2 s indica que **mais da metade** das buscas do teste levou cerca de 2 segundos.
 
 ---
 
-### Endpoint de controle — `GET /categories`
+### Endpoint de controle - `GET /categories`
 
 Para descartar a hipótese de que a lentidão e os erros foram causados pela máquina que executou o teste, o `GET /categories` foi executado **na mesma iteração e sob a mesma carga** que os endpoints acima.
 
@@ -236,18 +238,18 @@ K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/breakpointEndpoint
 | Alta | `GET /orders` | Investigar os erros sob carga com a mesma abordagem do item anterior. |
 | Média | `GET /products` | Analisar a consulta e a paginação; avaliar o uso de cache para listagens muito acessadas. |
 | Média | `GET /search/products` | Analisar o ponto em que a busca degrada de forma abrupta; avaliar cache e otimização da busca. |
-| — | Todos | Após as correções, **reexecutar os mesmos testes** (comandos na seção de anexos) para comparar o antes e o depois. |
+| - | Todos | Após as correções, **reexecutar os mesmos testes** (comandos na seção de anexos) para comparar o antes e o depois. |
 
 ## 7. Anexos
 
-| Arquivo | Conteúdo |
-|---|---|
-| [modeloFechado.html](modeloFechado.html) | Web dashboard do teste de carga — modelo fechado |
-| [modeloAberto.html](modeloAberto.html) | Web dashboard do teste de carga — modelo aberto |
-| [breakpointEndpoints.html](breakpointEndpoints.html) | Web dashboard do teste de breakpoint |
-| [evidence/](evidence/) | Prints utilizados neste relatório |
+| Arquivo | Visualizar online | Conteúdo |
+|---|---|---|
+| [modeloFechado.html](modeloFechado.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/modeloFechado.html) | Web dashboard do teste de carga — modelo fechado |
+| [modeloAberto.html](modeloAberto.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/modeloAberto.html) | Web dashboard do teste de carga — modelo aberto |
+| [breakpointEndpoints.html](breakpointEndpoints.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/breakpointEndpoints.html) | Web dashboard do teste de breakpoint |
+| [evidence/](evidence/) | — | Prints utilizados neste relatório |
 
-> Os arquivos HTML são relatórios completos e interativos: baixe e abra no navegador para ver todos os gráficos.
+> Os arquivos HTML são relatórios completos e interativos: Use o link 'abrir' para ver o relatório interativo no navegador.
 
 **Comandos para reproduzir** (na raiz do projeto, com a API rodando):
 
