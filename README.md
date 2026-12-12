@@ -41,6 +41,13 @@ k6 run test/k6/tests/modeloFechado.js
 k6 run test/k6/tests/modeloAberto.js
 ```
 
+**Breakpoint** (carga em degraus para encontrar os endpoints que degradam; duração de ~2min40s):
+
+```bash
+k6 run test/k6/tests/breakpointEndpoints.js
+```
+> > Este é o teste usado no **bônus**: ele foi feito para ultrapassar os limites da API, então é esperado que termine com thresholds reprovados.
+
 ### 3. Gerar o relatório HTML (Web Dashboard)
 
 ```bash
@@ -49,6 +56,10 @@ K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/modeloFechado.html
 
 ```bash
 K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/modeloAberto.html k6 run test/k6/tests/modeloAberto.js
+```
+
+```bash
+K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/breakpointEndpoints.html k6 run test/k6/tests/breakpointEndpoints.js
 ```
 
 Os relatórios ficam salvos em test/k6/reports/.
