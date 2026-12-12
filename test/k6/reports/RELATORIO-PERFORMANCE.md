@@ -6,18 +6,7 @@
 **Data das execuções:** 07 e 08/12/2026
 **Ferramenta:** k6 v2.4.0
 
-## 1. Resumo executivo
-
-Foram executados testes de carga e de ponto crítico (*breakpoint*) na API de eCommerce para verificar se ela atende ao SLO definido: **latência média de até 400 ms** e **até 1% de erros**.
-
-**Resultado: 4 endpoints não atendem ao SLO quando a carga aumenta.**
-
-- **`POST /orders`** (finalizar compra) e **`GET /orders`** (listar pedidos) passam a **retornar erros**: 78% a 82% e 33%, respectivamente.
-- **`GET /products`** (listar produtos) e **`GET /search/products`** (buscar produtos) ficam **lentos**, com média de 1,01 s e 1,3 s.
-
-O fluxo de compra é o mais afetado: com apenas 10 usuários simultâneos, cerca de 8 em cada 10 tentativas de finalizar a compra falham.
-
-## 2. Ambiente e critérios
+## 1. Ambiente e critérios
 
 | Item | Valor |
 |---|---|
@@ -34,9 +23,7 @@ O fluxo de compra é o mais afetado: com apenas 10 usuários simultâneos, cerca
 | Latência média | até 400 ms | `avg` das métricas `*_duration` |
 | Taxa de erros | até 1% | `rate` das métricas `*_failed` |
 
-Esses limites foram configurados como **thresholds** nos testes: quando um deles é ultrapassado, o k6 marca o resultado com ✗.
-
-## 3. Metodologia
+## 2. Metodologia
 
 Os testes seguiram a sequência recomendada: primeiro uma **carga média**, simulando o uso esperado, e depois um teste de **ponto crítico (breakpoint)**, aumentando a carga em degraus para descobrir onde cada endpoint passa a falhar.
 
@@ -46,14 +33,7 @@ Os testes seguiram a sequência recomendada: primeiro uma **carga média**, simu
 | Modelo aberto | Carga média | 2 jornadas iniciadas por segundo, durante 30 s | Jornada de compra completa | `tests/modeloAberto.js` |
 | Breakpoint | Ponto crítico | Degraus de 5 → 15 → 30 iterações/s (~20 → ~60 → ~120 req/s) | `GET /products`, `GET /search/products`, `GET /orders` e `GET /categories` (controle) | `tests/breakpointEndpoints.js` |
 
-**Jornada de compra:** cadastro de cliente com dados únicos → login → consulta do usuário logado → listagem de produtos → inclusão no carrinho → finalização do pedido.
-
-**Medição por endpoint:** as métricas padrão do k6 calculam uma média de todos os endpoints juntos, o que pode esconder um endpoint problemático. Por isso, cada endpoint analisado tem métricas próprias de duração (`Trend`) e de taxa de erro (`Rate`).
-
-**Endpoint de controle:** o `GET /categories` foi incluído no breakpoint como referência. Se ele se mantiver rápido sob a mesma carga, fica demonstrado que os problemas não são da máquina de teste.
-
-
-## 4. Achados
+## 3. Achados
 
 Todos os achados abaixo ultrapassam o SLO definido para a API: **latência média de até 400 ms** e **até 1% de erros**.
 
@@ -175,8 +155,6 @@ http.get(`${baseUrl}/products?page=${pagina}&limit=${limite}`)
 http.get(`${baseUrl}/search/products?q=${termo}`)
 ```
 
-O termo de busca é sorteado entre `notebook`, `smartphone`, `monitor`, `headphone` e `keyboard`.
-
 **Esperado × obtido:**
 
 | Métrica | Valor | SLO |
@@ -222,39 +200,16 @@ Ele se manteve rápido e sem erros durante todo o teste, inclusive no pico. Logo
 K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/breakpointEndpoints.html k6 run test/k6/tests/breakpointEndpoints.js
 ```
 
-## 5. Limitações
+## 4. Limitações
 
-- **API e k6 na mesma máquina:** em um ambiente real, o gerador de carga deve rodar em uma máquina separada. O endpoint de controle (`GET /categories`, < 1 ms durante todo o teste) indica que a máquina não foi o gargalo.
-- **Ambiente local e dados em memória:** os números absolutos podem ser diferentes em um ambiente com banco de dados, rede e infraestrutura reais. A **tendência** (degradação com o aumento da carga) é o resultado principal.
-- **Variação entre execuções:** a taxa de erro do `POST /orders` variou entre 78% e 84% em execuções diferentes do mesmo teste. As conclusões consideram a tendência, e não um valor isolado.
-- **Iterações descartadas no breakpoint:** 84 iterações (cerca de 3,6%) não foram iniciadas (`dropped_iterations`). O teste começa com 50 usuários virtuais pré-alocados e precisou criar outros durante a execução (chegou a 132). Isso deixou a carga real um pouco abaixo da planejada, o que **não invalida** os achados: mesmo com carga ligeiramente menor, os limites foram ultrapassados. Em novas execuções, recomenda-se aumentar o `preAllocatedVUs`.
-- **Médias de todo o teste:** no breakpoint, as médias incluem os degraus de carga baixa, em que os endpoints ainda respondiam bem. Nos degraus mais altos, os tempos foram maiores que a média apresentada (ver print 01).
+- A API e o k6 rodaram na mesma máquina; o endpoint de controle (< 1 ms durante todo o teste) indica que a máquina não foi o gargalo.
+- No breakpoint, 84 iterações (~3,6%) foram descartadas (`dropped_iterations`) enquanto o k6 criava novos VUs; mesmo assim, os limites foram ultrapassados.
 
-## 6. Recomendações
-
-| Prioridade | Endpoint | Recomendação |
-|---|---|---|
-| Alta | `POST /orders` | Investigar a causa dos erros 503 sob carga com o time de desenvolvimento, com apoio de logs e de ferramenta de monitoramento (APM). É a etapa que gera receita: cada falha é uma venda perdida. |
-| Alta | `GET /orders` | Investigar os erros sob carga com a mesma abordagem do item anterior. |
-| Média | `GET /products` | Analisar a consulta e a paginação; avaliar o uso de cache para listagens muito acessadas. |
-| Média | `GET /search/products` | Analisar o ponto em que a busca degrada de forma abrupta; avaliar cache e otimização da busca. |
-| - | Todos | Após as correções, **reexecutar os mesmos testes** (comandos na seção de anexos) para comparar o antes e o depois. |
-
-## 7. Anexos
+## 5. Anexos
 
 | Arquivo | Visualizar online | Conteúdo |
 |---|---|---|
-| [modeloFechado.html](modeloFechado.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/modeloFechado.html) | Web dashboard do teste de carga — modelo fechado |
-| [modeloAberto.html](modeloAberto.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/modeloAberto.html) | Web dashboard do teste de carga — modelo aberto |
+| [modeloFechado.html](modeloFechado.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/modeloFechado.html) | Web dashboard do teste de carga - modelo fechado |
+| [modeloAberto.html](modeloAberto.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/modeloAberto.html) | Web dashboard do teste de carga - modelo aberto |
 | [breakpointEndpoints.html](breakpointEndpoints.html) | [abrir](https://fagnerpaes.github.io/k6-ecommerce-performance/test/k6/reports/breakpointEndpoints.html) | Web dashboard do teste de breakpoint |
-| [evidence/](evidence/) | — | Prints utilizados neste relatório |
-
-> Os arquivos HTML são relatórios completos e interativos: Use o link 'abrir' para ver o relatório interativo no navegador.
-
-**Comandos para reproduzir** (na raiz do projeto, com a API rodando):
-
-```bash
-K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/modeloFechado.html k6 run test/k6/tests/modeloFechado.js
-K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/modeloAberto.html k6 run test/k6/tests/modeloAberto.js
-K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/reports/breakpointEndpoints.html k6 run test/k6/tests/breakpointEndpoints.js
-```
+| [evidence/](evidence/) | - | Prints utilizados neste relatório |
